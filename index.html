@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dot Field Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Layout idea: the canvas you are making sits on a stage at the left; every dial lives in one scrolling rail at the right; the code you take away sits under the stage. Single dark theme by choice: the tool is a darkroom for a light-on-dark effect. */
+  :root {
+    color-scheme: dark;
+    --page: #121413;
+    --panel: #181b1a;
+    --line: #2a2f2c;
+    --ink: #f3f5f4;
+    --muted: #8f9692;
+    --accent: #35d46a;
+    --display: "Schibsted Grotesk", "Helvetica Neue", Arial, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--page); color: var(--ink); font-family: var(--display); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 28px 20px 64px; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin-bottom: 22px; }
+  h1 { font-size: 24px; line-height: 1.1; font-weight: 600; letter-spacing: -.02em; margin: 0; }
+  header p { margin: 0; color: var(--muted); font-size: 14px; }
+
+  .app { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
+  .main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+
+  .stage {
+    border: 1px solid var(--line); border-radius: 16px; padding: 24px; min-height: 320px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    background: repeating-conic-gradient(#171a19 0% 25%, #141716 0% 50%) 50% / 24px 24px;
+  }
+  .stage.drop { border-color: var(--accent); }
+  .fit { position: relative; flex: none; }
+  .fit canvas { display: block; transform-origin: 0 0; outline: none; }
+  .meta { font: 12px/1.4 var(--mono); color: var(--muted); text-align: center; }
+  .nogl { color: var(--muted); padding: 40px; text-align: center; }
+
+  .panel { border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+  .export { padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tabs button, .btn {
+    font: 500 13px/1 var(--display); color: var(--ink); background: transparent;
+    border: 1px solid var(--line); border-radius: 999px; padding: 9px 14px; cursor: pointer;
+  }
+  .tabs button[aria-selected=true] { border-color: var(--accent); color: var(--accent); }
+  .btn.solid { background: var(--accent); color: #04130a; border-color: transparent; font-weight: 600; }
+  .btn:focus-visible, .tabs button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .export .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .export .hint { margin: 0; color: var(--muted); font-size: 13px; flex: 1 1 260px; }
+  textarea#code {
+    width: 100%; height: 240px; resize: vertical; background: #0d0f0e; color: #cfd6d2;
+    border: 1px solid var(--line); border-radius: 10px; padding: 12px; font: 12px/1.5 var(--mono); white-space: pre; overflow: auto;
+  }
+  .check { display: flex; align-items: center; gap: 9px; font-size: 13px; cursor: pointer; }
+  .check input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; flex: none; }
+
+  .rail { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+  .group { padding: 16px 18px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+  .group:last-child { border-bottom: 0; }
+  .group h2 { margin: 0; font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .ctl { display: flex; flex-direction: column; gap: 6px; }
+  .ctl > label, .ctl > span.lab { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+  .ctl output { font: 12px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
+  select, input[type=number] {
+    width: 100%; background: #0d0f0e; color: var(--ink); border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 10px; font: 13px var(--display);
+  }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .swatchrow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .swatchrow label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); text-align: center; }
+  input[type=color] { width: 100%; height: 34px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; }
+  .filebtn { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .fname { font: 12px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+
+  @media (max-width: 980px) {
+    .app { grid-template-columns: minmax(0, 1fr); }
+    .rail { position: static; max-height: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Dot Field Studio</h1>
+    <p>Set a canvas size, load an image, tune the motion, then copy the code into your site.</p>
+  </header>
+
+  <div class="app">
+    <div class="main">
+      <div class="stage" id="stage">
+        <div class="fit" id="fit"><canvas id="preview" tabindex="0" aria-label="Dot field preview. Hover or focus to play."></canvas></div>
+        <div class="meta" id="meta"></div>
+      </div>
+
+      <section class="panel export" aria-label="Code to copy">
+        <div class="tabs" role="tablist" id="tabs">
+          <button type="button" role="tab" data-tab="html" aria-selected="true">HTML snippet</button>
+          <button type="button" role="tab" data-tab="react" aria-selected="false">React component</button>
+          <button type="button" role="tab" data-tab="json" aria-selected="false">Settings only</button>
+        </div>
+        <textarea id="code" readonly spellcheck="false" aria-label="Generated code"></textarea>
+        <div class="row">
+          <button class="btn solid" id="copy" type="button">Copy code</button>
+          <button class="btn" id="save" type="button" hidden>Download file</button>
+          <button class="btn" id="still" type="button" hidden>Download still PNG</button>
+          <label class="check" for="embed"><input id="embed" type="checkbox"> Put the image inside the code</label>
+          <p class="hint" id="hint"></p>
+        </div>
+      </section>
+    </div>
+
+    <aside class="panel rail" id="rail" aria-label="Settings"></aside>
+  </div>
+</div>
+
+<script>
+/* ==========================================================================
+   The engine. This one function is everything a site needs; the studio below
+   only drives it and prints it into the code box.
+   ========================================================================== */
+function createDotField(canvas, options) {
+  var DEFAULTS = {
+    image: null, fit: "cover", imageScale: 1, offsetX: 0, offsetY: 0, invert: false, blackPoint: 0.04, gamma: 1,
+    count: 9000, edge: 0.75, cell: 3, gridAngle: 60, dash: 0.2,
+    wind: 155, shed: 0.22, speed: 1, flutter: 0.02, fps: 20, push: 0.035, play: "hover",
+    colors: ["#4f7a12", "#27c552", "#7ff0c4", "#f2fff9"], shading: 0.8, light: 45
+  };
+  var o = {}, key;
+  for (key in DEFAULTS) o[key] = options && options[key] !== undefined ? options[key] : DEFAULTS[key];
+
+  var gl = canvas.getContext("webgl", { antialias: false, alpha: true, premultipliedAlpha: true });
+  if (!gl) return null;
+
+  var VERT = [
+    "precision highp float;",
+    "attribute vec2 aHome;attribute vec4 aRnd;",
+    "uniform vec2 uRes,uMouse,uDir,uRot,uLight;",
+    "uniform float uCell,uTime,uHover,uShed,uSpeed,uSway,uShade,uDash,uPush;",
+    "uniform vec3 uC0,uC1,uC2,uC3;",
+    "varying vec4 vCol;",
+    "float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}",
+    "float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);",
+    " return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}",
+    "void main(){",
+    " float lum=aRnd.x,r1=aRnd.y,r2=aRnd.z,r3=aRnd.w;",
+    " vec2 p=aHome;",
+    " vec2 dir=vec2(uDir.x,-uDir.y);",
+    " vec2 nz=vec2(noise(aHome*3.+vec2(uTime*.35,1.3)),noise(aHome*3.+vec2(6.3,uTime*.3)))-.5;",
+    " p+=nz*uSway*(.4+r3);",
+    " float loose=step(1.-uShed,r1);",
+    " float life=fract(r2+uTime*(.22+.38*r3)*uSpeed);",
+    " float travel=life*life*(.22+.55*r3);",
+    " vec2 perp=vec2(-dir.y,dir.x);",
+    " vec2 px=p*uRes;",
+    " px+=loose*(dir*travel+perp*(noise(vec2(r2*40.,life*3.))-.5)*.10*life)*uRes.x;",
+    " float fade=mix(1.,smoothstep(0.,.06,life)*(1.-smoothstep(.4,1.,life)),loose);",
+    " vec2 d=px-uMouse;",
+    " px+=normalize(d+1e-4)*uHover*smoothstep(.22,0.,length(d)/uRes.x)*uRes.x*uPush;",
+    " vec2 ctr=uRes*.5;vec2 q=px-ctr;",
+    " q=vec2(q.x*uRot.x+q.y*uRot.y,-q.x*uRot.y+q.y*uRot.x);",
+    " q=(floor(q/uCell)+.5)*uCell;",
+    " q.x+=step(1.-uDash,r3)*floor(uCell*.5);",
+    " px=floor(ctr+vec2(q.x*uRot.x-q.y*uRot.y,q.x*uRot.y+q.y*uRot.x))+.5;",
+    " gl_Position=vec4(px.x/uRes.x*2.-1.,1.-px.y/uRes.y*2.,0.,1.);",
+    " gl_PointSize=max(1.,uCell-max(1.,floor(uCell*.22)));",
+    " float grad=clamp(dot(aHome-.5,vec2(uLight.x,-uLight.y))*1.06+.5,0.,1.);",
+    " float s=clamp(mix(lum,lum*.5+grad*.55,uShade)+(r3-.5)*.30,0.,1.);",
+    " vec3 col=mix(uC0,uC1,smoothstep(0.,.38,s));",
+    " col=mix(col,uC2,smoothstep(.38,.72,s));",
+    " col=mix(col,uC3,smoothstep(.76,1.,s));",
+    " float tw=.7+.6*hash(vec2(r2*91.7,floor(uTime*5.+r1*5.)+r3*7.));",
+    " float a=clamp((.22+.78*smoothstep(0.,.65,lum))*mix(.55,1.,s)*tw*fade*(.85+.25*uHover),0.,1.);",
+    " vCol=vec4(col*a,a);",
+    "}"
+  ].join("\n");
+  var FRAG = "precision mediump float;varying vec4 vCol;void main(){gl_FragColor=vCol;}";
+
+  function compile(type, src) {
+    var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(s)); return null; }
+    return s;
+  }
+  var vs = compile(gl.VERTEX_SHADER, VERT), fs = compile(gl.FRAGMENT_SHADER, FRAG);
+  if (!vs || !fs) return null;
+  var prog = gl.createProgram(); gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.error(gl.getProgramInfoLog(prog)); return null; }
+  gl.useProgram(prog);
+  var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  var aHome = gl.getAttribLocation(prog, "aHome"), aRnd = gl.getAttribLocation(prog, "aRnd");
+  gl.enableVertexAttribArray(aHome); gl.vertexAttribPointer(aHome, 2, gl.FLOAT, false, 24, 0);
+  gl.enableVertexAttribArray(aRnd); gl.vertexAttribPointer(aRnd, 4, gl.FLOAT, false, 24, 8);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  var U = {};
+  ["uRes", "uMouse", "uDir", "uRot", "uLight", "uCell", "uTime", "uHover", "uShed", "uSpeed", "uSway", "uShade", "uDash", "uPush", "uC0", "uC1", "uC2", "uC3"]
+    .forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
+
+  var source = null, count = 0, raf = 0, last = 0, clock = 3.7, hover = 0, target = 0;
+  var mx = -9999, my = -9999, visible = true, dead = false, aspect = 0, dpr = 1;
+  var reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+  function rgb(hex) {
+    var n = parseInt(String(hex).replace("#", ""), 16) || 0;
+    return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
+  }
+
+  /* Turn the image into a brightness map, then scatter particles over it. */
+  function rebuild() {
+    count = 0;
+    if (!source) return;
+    var cw = canvas.clientWidth || 400, ch = canvas.clientHeight || 500;
+    var mw = cw >= ch ? 480 : Math.max(8, Math.round(480 * cw / ch));
+    var mh = cw >= ch ? Math.max(8, Math.round(480 * ch / cw)) : 480;
+    var map = document.createElement("canvas"); map.width = mw; map.height = mh;
+    var ctx = map.getContext("2d");
+    var sw = source.naturalWidth || source.width, sh = source.naturalHeight || source.height;
+    if (!sw || !sh) return;
+    var scale = (o.fit === "contain" ? Math.min(mw / sw, mh / sh) : Math.max(mw / sw, mh / sh)) * o.imageScale;
+    ctx.drawImage(source, (mw - sw * scale) / 2 + o.offsetX * mw, (mh - sh * scale) / 2 + o.offsetY * mh, sw * scale, sh * scale);
+    var px;
+    try { px = ctx.getImageData(0, 0, mw, mh).data; }
+    catch (e) { console.warn("Dot field: the browser blocked reading this image. Serve it from the same site."); return; }
+    var lum = new Float32Array(mw * mh), i, bp = Math.min(0.95, o.blackPoint);
+    for (i = 0; i < lum.length; i++) {
+      var j = i * 4, l = (0.299 * px[j] + 0.587 * px[j + 1] + 0.114 * px[j + 2]) / 255;
+      if (o.invert) l = 1 - l;
+      l = (l * (px[j + 3] / 255) - bp) / (1 - bp);
+      lum[i] = l > 0 ? Math.pow(l, o.gamma) : 0;
+    }
+    /* Find the lines: outlines, veins, creases. Dots gather there as "edge" rises. */
+    var raw = new Float32Array(mw * mh), edge = new Float32Array(mw * mh), top = 0, xx, yy, q;
+    for (yy = 1; yy < mh - 1; yy++) for (xx = 1; xx < mw - 1; xx++) {
+      q = yy * mw + xx;
+      var gx = lum[q - mw + 1] + 2 * lum[q + 1] + lum[q + mw + 1] - lum[q - mw - 1] - 2 * lum[q - 1] - lum[q + mw - 1];
+      var gy = lum[q + mw - 1] + 2 * lum[q + mw] + lum[q + mw + 1] - lum[q - mw - 1] - 2 * lum[q - mw] - lum[q - mw + 1];
+      raw[q] = Math.sqrt(gx * gx + gy * gy);
+    }
+    for (yy = 1; yy < mh - 1; yy++) for (xx = 1; xx < mw - 1; xx++) {
+      q = yy * mw + xx;
+      edge[q] = (raw[q] * 2 + raw[q - 1] + raw[q + 1] + raw[q - mw] + raw[q + mw]) / 6;
+      if (edge[q] > top) top = edge[q];
+    }
+    var norm = top > 0 ? 1 / (top * 0.45) : 0, f = Math.max(0, Math.min(1, o.edge));
+    var want = Math.max(100, Math.min(60000, Math.round(o.count)));
+    var data = new Float32Array(want * 6), n = 0, tries = 0, cap = want * 200;
+    while (n < want && tries < cap) {
+      tries++;
+      var x = Math.random(), y = Math.random();
+      q = (y * mh | 0) * mw + (x * mw | 0);
+      var v = lum[q], e = Math.min(1, edge[q] * norm);
+      if (v <= 0 && e < 0.05) continue;
+      if (Math.random() > (1 - f) * Math.pow(v, 0.7) + f * e * e) continue;
+      v = Math.min(1, v + e * f * 0.55);
+      var k = n * 6;
+      data[k] = x; data[k + 1] = y; data[k + 2] = v;
+      data[k + 3] = Math.random(); data[k + 4] = Math.random(); data[k + 5] = Math.random();
+      n++;
+    }
+    count = n;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  }
+
+  function setImage(img) {
+    if (!img) { source = null; rebuild(); kick(); return; }
+    if (typeof img === "string") {
+      var im = new Image();
+      im.onload = function () { if (dead) return; source = im; rebuild(); kick(); };
+      im.onerror = function () { console.warn("Dot field: could not load " + img.slice(0, 80)); };
+      im.src = img;
+    } else { source = img; rebuild(); kick(); }
+  }
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var cw = canvas.clientWidth, ch = canvas.clientHeight;
+    if (!cw || !ch) return false;
+    var w = Math.round(cw * dpr), h = Math.round(ch * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    var a = cw / ch;
+    if (Math.abs(a - aspect) > 0.01) { aspect = a; rebuild(); }
+    return true;
+  }
+
+  function draw(t) {
+    var a = o.wind * Math.PI / 180, g = -o.gridAngle * Math.PI / 180, li = o.light * Math.PI / 180;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    if (!count) return;
+    gl.uniform2f(U.uRes, canvas.width, canvas.height);
+    gl.uniform2f(U.uMouse, mx * dpr, my * dpr);
+    gl.uniform2f(U.uDir, Math.cos(a), Math.sin(a));
+    gl.uniform2f(U.uRot, Math.cos(g), Math.sin(g));
+    gl.uniform2f(U.uLight, Math.cos(li), Math.sin(li));
+    gl.uniform1f(U.uCell, Math.max(2, Math.round(o.cell * dpr)));
+    gl.uniform1f(U.uTime, t);
+    gl.uniform1f(U.uHover, hover);
+    gl.uniform1f(U.uShed, o.shed);
+    gl.uniform1f(U.uSpeed, o.speed);
+    gl.uniform1f(U.uSway, o.flutter);
+    gl.uniform1f(U.uShade, o.shading);
+    gl.uniform1f(U.uDash, o.dash);
+    gl.uniform1f(U.uPush, o.push);
+    gl.uniform3fv(U.uC0, rgb(o.colors[0]));
+    gl.uniform3fv(U.uC1, rgb(o.colors[1]));
+    gl.uniform3fv(U.uC2, rgb(o.colors[2]));
+    gl.uniform3fv(U.uC3, rgb(o.colors[3]));
+    gl.drawArrays(gl.POINTS, 0, count);
+  }
+  function stepped() { return o.fps >= 60 ? clock : Math.floor(clock * o.fps) / o.fps; }
+
+  /* The loop only runs while something is moving; at rest it costs nothing. */
+  function frame(now) {
+    raf = 0;
+    if (dead) return;
+    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    var tau = target > hover ? 0.22 : 0.7;
+    hover += (target - hover) * (1 - Math.exp(-dt / tau));
+    var rate = reduced || o.play === "frozen" ? 0 : o.play === "always" ? 1 : o.play === "pause" ? 1 - hover : hover;
+    clock += dt * rate;
+    if (resize()) draw(stepped());
+    if (visible && (rate > 0.003 || Math.abs(target - hover) > 0.003)) raf = requestAnimationFrame(frame);
+  }
+  function kick() { if (!raf && !dead) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+
+  function move(e) {
+    var r = canvas.getBoundingClientRect();
+    var k = r.width ? canvas.clientWidth / r.width : 1;
+    mx = (e.clientX - r.left) * k; my = (e.clientY - r.top) * k;
+  }
+  function onEnter(e) { target = 1; move(e); kick(); }
+  function onMove(e) { move(e); }
+  function onLeave() { target = 0; mx = my = -9999; kick(); }
+  function onFocus() { target = 1; kick(); }
+  canvas.addEventListener("pointerenter", onEnter);
+  canvas.addEventListener("pointerdown", onEnter);
+  canvas.addEventListener("pointermove", onMove);
+  canvas.addEventListener("pointerleave", onLeave);
+  canvas.addEventListener("pointercancel", onLeave);
+  canvas.addEventListener("focus", onFocus);
+  canvas.addEventListener("blur", onLeave);
+  var ro = window.ResizeObserver ? new ResizeObserver(kick) : null; if (ro) ro.observe(canvas);
+  var io = window.IntersectionObserver ? new IntersectionObserver(function (es) { visible = es[0].isIntersecting; if (visible) kick(); }) : null;
+  if (io) io.observe(canvas);
+
+  setImage(o.image);
+  kick();
+
+  var RESAMPLE = { fit: 1, imageScale: 1, offsetX: 1, offsetY: 1, invert: 1, blackPoint: 1, gamma: 1, count: 1, edge: 1 };
+  return {
+    update: function (next) {
+      var again = false, img = false, k2;
+      for (k2 in next) {
+        if (!(k2 in DEFAULTS)) continue;
+        if (k2 === "image") { if (next.image !== o.image) img = true; }
+        else if (RESAMPLE[k2] && next[k2] !== o[k2]) again = true;
+        o[k2] = next[k2];
+      }
+      if (img) setImage(o.image); else if (again) rebuild();
+      kick();
+    },
+    render: function () { if (resize()) draw(stepped()); },
+    destroy: function () {
+      dead = true; if (raf) cancelAnimationFrame(raf);
+      if (ro) ro.disconnect(); if (io) io.disconnect();
+      canvas.removeEventListener("pointerenter", onEnter);
+      canvas.removeEventListener("pointerdown", onEnter);
+      canvas.removeEventListener("pointermove", onMove);
+      canvas.removeEventListener("pointerleave", onLeave);
+      canvas.removeEventListener("pointercancel", onLeave);
+      canvas.removeEventListener("focus", onFocus);
+      canvas.removeEventListener("blur", onLeave);
+    }
+  };
+}
+</script>
+
+<script>
+/* ==========================================================================
+   The studio: controls, preview sizing, code output.
+   ========================================================================== */
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+
+  var SIZES = [
+    ["Card 4:5", 400, 500], ["Hero arch", 460, 575], ["Square", 600, 600],
+    ["Wide banner", 1200, 500], ["Tall phone", 390, 700]
+  ];
+  var PALETTES = {
+    "Mint":              { colors: ["#4f7a12", "#27c552", "#7ff0c4", "#f2fff9"], background: "#030404" },
+    "Forest on charcoal": { colors: ["#0b6b4f", "#1fa878", "#8fe3bf", "#f9f9f9"], background: "#0a0b0c" },
+    "Forest on white":    { colors: ["#a9d3c3", "#3f9a79", "#00543d", "#003b2b"], background: "#f9f9f9" },
+    "Amber":             { colors: ["#7a2a08", "#f07a1a", "#ffc46b", "#fff6e0"], background: "#060403" },
+    "Ice":               { colors: ["#2a2f9a", "#3f8cff", "#8fd8ff", "#f4fbff"], background: "#03040a" },
+    "Mono":              { colors: ["#444444", "#8c8c8c", "#cfcfcf", "#ffffff"], background: "#050505" }
+  };
+
+  var S = {
+    width: 400, height: 500, radius: 22, arch: false, background: "#030404", transparent: false,
+    fit: "cover", imageScale: 1, offsetX: 0, offsetY: 0, invert: false, blackPoint: 0.04, gamma: 1,
+    count: 9000, edge: 0.75, cell: 3, gridAngle: 60, dash: 0.2,
+    wind: 155, shed: 0.22, speed: 1, flutter: 0.02, fps: 20, push: 0.035, play: "hover",
+    colors: ["#4f7a12", "#27c552", "#7ff0c4", "#f2fff9"], shading: 0.8, light: 45
+  };
+  var ENGINE_KEYS = ["fit", "imageScale", "offsetX", "offsetY", "invert", "blackPoint", "gamma", "count", "edge", "cell", "gridAngle", "dash", "wind", "shed", "speed", "flutter", "fps", "push", "play", "colors", "shading", "light"];
+  try {
+    var saved = JSON.parse(localStorage.getItem("dotfield-studio") || "null");
+    if (saved) for (var k in S) if (saved[k] !== undefined && typeof saved[k] === typeof S[k]) S[k] = saved[k];
+  } catch (e) {}
+  function remember() { try { localStorage.setItem("dotfield-studio", JSON.stringify(S)); } catch (e) {} }
+
+  /* ---------- sample artwork so the tool opens working ---------- */
+  function sampleArt() {
+    var c = document.createElement("canvas"); c.width = 480; c.height = 600;
+    var x = c.getContext("2d");
+    x.globalCompositeOperation = "lighter";
+    x.translate(250, 330);
+    for (var i = 0; i < 9; i++) {
+      x.save(); x.rotate(i * 6.2832 / 9 + 0.2);
+      var g = x.createLinearGradient(0, 0, 200, 0);
+      g.addColorStop(0, "#e8e8e8"); g.addColorStop(0.5, "#8a8a8a"); g.addColorStop(1, "#2a2a2a");
+      x.fillStyle = g; x.beginPath(); x.ellipse(105, 0, 98, 36, 0, 0, 6.2832); x.fill();
+      x.strokeStyle = "#ffffff"; x.lineWidth = 3; x.beginPath(); x.moveTo(14, 0); x.quadraticCurveTo(100, -10, 196, 0); x.stroke();
+      x.restore();
+    }
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    function h(a, b) { var n = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return n - Math.floor(n); }
+    function vn(u, v) { var a = Math.floor(u), b = Math.floor(v), fu = u - a, fv = v - b; fu = fu * fu * (3 - 2 * fu); fv = fv * fv * (3 - 2 * fv);
+      return (h(a, b) * (1 - fu) + h(a + 1, b) * fu) * (1 - fv) + (h(a, b + 1) * (1 - fu) + h(a + 1, b + 1) * fu) * fv; }
+    var d = x.getImageData(0, 0, 480, 600), p = d.data;
+    for (var yy = 0; yy < 600; yy++) for (var xx = 0; xx < 480; xx++) {
+      var q = (yy * 480 + xx) * 4; if (!p[q]) continue;
+      var r = Math.abs(vn(xx / 38 + 3, yy / 22 + 9) - 0.5) * 2;
+      var val = Math.min(255, p[q] * (0.45 + 0.75 * Math.min(1, r * 1.8)));
+      p[q] = p[q + 1] = p[q + 2] = val; p[q + 3] = 255;
+    }
+    x.putImageData(d, 0, 0);
+    return c;
+  }
+  var SAMPLE = sampleArt();
+  var image = SAMPLE, imageName = "Sample artwork", imageIsSample = true;
+
+  /* ---------- engine ---------- */
+  var canvas = $("preview"), fit = $("fit"), stage = $("stage");
+  function engineOpts() { var out = {}; ENGINE_KEYS.forEach(function (k2) { out[k2] = S[k2]; }); return out; }
+  function radiusCss() { return S.arch ? "9999px 9999px " + S.radius + "px " + S.radius + "px" : S.radius + "px"; }
+  function sizeCanvas() {
+    canvas.style.width = S.width + "px"; canvas.style.height = S.height + "px";
+    canvas.style.borderRadius = radiusCss();
+    canvas.style.background = S.transparent ? "transparent" : S.background;
+    var availW = stage.clientWidth - 50, availH = Math.max(280, window.innerHeight * 0.66);
+    var z = Math.min(1, availW / S.width, availH / S.height);
+    canvas.style.transform = "scale(" + z + ")";
+    fit.style.width = S.width * z + "px"; fit.style.height = S.height * z + "px";
+    $("meta").textContent = S.width + " × " + S.height + " px" + (z < 0.995 ? " · shown at " + Math.round(z * 100) + "%" : "") + " · " + imageName;
+  }
+  sizeCanvas();
+  var o0 = engineOpts(); o0.image = image;
+  var field = createDotField(canvas, o0);
+  if (!field) {
+    fit.innerHTML = '<div class="nogl">This browser has WebGL turned off, so the preview can\'t run. The code box still works.</div>';
+  }
+  window.addEventListener("resize", function () { sizeCanvas(); if (field) field.update({}); });
+
+  function apply() {
+    sizeCanvas();
+    if (field) { var e = engineOpts(); e.image = image; field.update(e); }
+    remember(); writeCode();
+  }
+
+  /* ---------- controls ---------- */
+  var rail = $("rail"), refresh = [];
+  function group(title) {
+    var g = document.createElement("div"); g.className = "group";
+    var h2 = document.createElement("h2"); h2.textContent = title; g.appendChild(h2);
+    rail.appendChild(g); return g;
+  }
+  function range(g, key, label, min, max, step, fmt) {
+    var d = document.createElement("div"); d.className = "ctl";
+    d.innerHTML = '<label for="c-' + key + '">' + label + ' <output></output></label><input id="c-' + key + '" type="range" min="' + min + '" max="' + max + '" step="' + step + '">';
+    var inp = d.querySelector("input"), out = d.querySelector("output");
+    function show() { inp.value = S[key]; out.textContent = fmt(S[key]); }
+    inp.addEventListener("input", function () { S[key] = parseFloat(inp.value); out.textContent = fmt(S[key]); apply(); });
+    refresh.push(show); show(); g.appendChild(d);
+  }
+  function check(g, key, label) {
+    var l = document.createElement("label"); l.className = "check"; l.htmlFor = "c-" + key;
+    l.innerHTML = '<input id="c-' + key + '" type="checkbox"> ' + label;
+    var inp = l.querySelector("input");
+    function show() { inp.checked = !!S[key]; }
+    inp.addEventListener("change", function () { S[key] = inp.checked; apply(); });
+    refresh.push(show); show(); g.appendChild(l);
+  }
+  function select(g, key, label, opts) {
+    var d = document.createElement("div"); d.className = "ctl";
+    d.innerHTML = '<label for="c-' + key + '">' + label + '</label><select id="c-' + key + '">' + opts.map(function (p) { return '<option value="' + p[0] + '">' + p[1] + '</option>'; }).join("") + '</select>';
+    var sel = d.querySelector("select");
+    function show() { sel.value = S[key]; }
+    sel.addEventListener("change", function () { S[key] = sel.value; apply(); });
+    refresh.push(show); show(); g.appendChild(d);
+  }
+  var pct = function (v) { return Math.round(v * 100) + "%"; }, deg = function (v) { return v + "°"; };
+
+  /* Canvas */
+  var gC = group("Canvas");
+  (function () {
+    var d = document.createElement("div"); d.className = "ctl";
+    d.innerHTML = '<label for="c-preset">Size preset</label><select id="c-preset"><option value="">Custom</option>' +
+      SIZES.map(function (s, i) { return '<option value="' + i + '">' + s[0] + ' — ' + s[1] + ' × ' + s[2] + '</option>'; }).join("") + '</select>' +
+      '<div class="two"><div class="ctl"><label for="c-width">Width (px)</label><input id="c-width" type="number" min="100" max="2400" step="10"></div>' +
+      '<div class="ctl"><label for="c-height">Height (px)</label><input id="c-height" type="number" min="100" max="2400" step="10"></div></div>';
+    gC.appendChild(d);
+    var pre = d.querySelector("#c-preset"), w = d.querySelector("#c-width"), h = d.querySelector("#c-height");
+    function show() {
+      w.value = S.width; h.value = S.height; pre.value = "";
+      SIZES.forEach(function (s, i) { if (s[1] === S.width && s[2] === S.height) pre.value = String(i); });
+    }
+    function clamp(v, fallback) { v = parseInt(v, 10); return isNaN(v) ? fallback : Math.max(100, Math.min(2400, v)); }
+    pre.addEventListener("change", function () { if (pre.value === "") return; var s = SIZES[+pre.value]; S.width = s[1]; S.height = s[2]; show(); apply(); });
+    w.addEventListener("change", function () { S.width = clamp(w.value, S.width); show(); apply(); });
+    h.addEventListener("change", function () { S.height = clamp(h.value, S.height); show(); apply(); });
+    refresh.push(show); show();
+  })();
+  range(gC, "radius", "Corner radius", 0, 80, 1, function (v) { return v + " px"; });
+  check(gC, "arch", "Arch top (rounded like a doorway)");
+
+  /* Image */
+  var gI = group("Image");
+  (function () {
+    var d = document.createElement("div"); d.className = "ctl";
+    d.innerHTML = '<div class="filebtn"><label class="btn" for="c-file" tabindex="0">Choose image</label><button class="btn" type="button" id="c-sample">Use sample</button>' +
+      '<input id="c-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden></div><div class="fname">PNG, JPG, WebP or SVG. You can also drop a file on the preview.</div>';
+    gI.appendChild(d);
+    var input = d.querySelector("#c-file");
+    function load(file) {
+      if (!file || file.type.indexOf("image/") !== 0) return;
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        /* keep a modest copy: enough detail for the dots, small enough to embed */
+        var m = 640 / Math.max(img.naturalWidth, img.naturalHeight); if (m > 1) m = 1;
+        var c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.naturalWidth * m)); c.height = Math.max(1, Math.round(img.naturalHeight * m));
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        image = c; imageName = file.name; imageIsSample = false; apply();
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); $("meta").textContent = "That file could not be read as an image. Try a PNG or JPG."; };
+      img.src = url;
+    }
+    input.addEventListener("change", function () { load(input.files[0]); input.value = ""; });
+    d.querySelector("label.btn").addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
+    d.querySelector("#c-sample").addEventListener("click", function () { image = SAMPLE; imageName = "Sample artwork"; imageIsSample = true; apply(); });
+    stage.addEventListener("dragover", function (e) { e.preventDefault(); stage.classList.add("drop"); });
+    stage.addEventListener("dragleave", function () { stage.classList.remove("drop"); });
+    stage.addEventListener("drop", function (e) { e.preventDefault(); stage.classList.remove("drop"); if (e.dataTransfer && e.dataTransfer.files[0]) load(e.dataTransfer.files[0]); });
+  })();
+  select(gI, "fit", "Fit", [["cover", "Fill the canvas (crop edges)"], ["contain", "Show the whole image"]]);
+  range(gI, "imageScale", "Image scale", 0.4, 2, 0.05, pct);
+  range(gI, "offsetX", "Move left or right", -0.5, 0.5, 0.01, pct);
+  range(gI, "offsetY", "Move up or down", -0.5, 0.5, 0.01, pct);
+  range(gI, "blackPoint", "Ignore dark areas below", 0, 0.6, 0.01, pct);
+  range(gI, "gamma", "Contrast", 0.4, 2.5, 0.05, function (v) { return v.toFixed(2); });
+  check(gI, "invert", "Invert (for dark artwork on a light background)");
+
+  /* Dots */
+  var gD = group("Dots");
+  range(gD, "count", "Particles", 1000, 40000, 500, function (v) { return v.toLocaleString("en-GB"); });
+  range(gD, "edge", "Gather on lines and edges", 0, 1, 0.05, pct);
+  range(gD, "cell", "Dot size", 2, 10, 0.5, function (v) { return v.toFixed(1) + " px"; });
+  range(gD, "gridAngle", "Grid angle", 0, 90, 1, deg);
+  range(gD, "dash", "Dashes", 0, 0.6, 0.02, pct);
+
+  /* Motion */
+  var gM = group("Motion");
+  select(gM, "play", "Plays", [["hover", "On hover, pauses on leave"], ["pause", "All the time, pauses on hover"], ["always", "All the time"], ["frozen", "Never (still image)"]]);
+  range(gM, "wind", "Wind direction", 0, 360, 5, deg);
+  range(gM, "shed", "Shedding", 0, 0.6, 0.02, pct);
+  range(gM, "speed", "Speed", 0.2, 2.5, 0.1, function (v) { return v.toFixed(1) + "×"; });
+  range(gM, "flutter", "Flutter", 0, 0.08, 0.004, function (v) { return v.toFixed(3); });
+  range(gM, "push", "Cursor push", 0, 0.12, 0.005, function (v) { return v.toFixed(3); });
+  range(gM, "fps", "Step rate", 8, 60, 2, function (v) { return v >= 60 ? "smooth" : v + " fps"; });
+
+  /* Colour */
+  var gK = group("Colour");
+  (function () {
+    var d = document.createElement("div"); d.className = "ctl";
+    d.innerHTML = '<label for="c-pal">Palette</label><select id="c-pal"><option value="">Custom</option>' +
+      Object.keys(PALETTES).map(function (n) { return '<option>' + n + '</option>'; }).join("") + '</select>' +
+      '<div class="swatchrow">' + ["Shadow", "Mid", "Light", "Hot", "Back"].map(function (n, i) {
+        return '<label for="c-col' + i + '"><input id="c-col' + i + '" type="color">' + n + '</label>'; }).join("") + '</div>';
+    gK.appendChild(d);
+    var pal = d.querySelector("#c-pal"), cols = [0, 1, 2, 3, 4].map(function (i) { return d.querySelector("#c-col" + i); });
+    function show() {
+      cols.forEach(function (c, i) { c.value = i < 4 ? S.colors[i] : S.background; });
+      pal.value = "";
+      Object.keys(PALETTES).forEach(function (n) { var p = PALETTES[n]; if (p.background === S.background && p.colors.join() === S.colors.join()) pal.value = n; });
+    }
+    pal.addEventListener("change", function () { var p = PALETTES[pal.value]; if (!p) return; S.colors = p.colors.slice(); S.background = p.background; show(); apply(); });
+    cols.forEach(function (c, i) { c.addEventListener("input", function () {
+      if (i < 4) { S.colors = S.colors.slice(); S.colors[i] = c.value; } else S.background = c.value;
+      pal.value = ""; apply(); }); });
+    refresh.push(show); show();
+  })();
+  check(gK, "transparent", "Transparent background");
+  range(gK, "shading", "Gradient shading", 0, 1, 0.05, pct);
+  range(gK, "light", "Light direction", 0, 360, 5, deg);
+
+  var gR = group("Start again");
+  (function () {
+    var b = document.createElement("button"); b.className = "btn"; b.type = "button"; b.textContent = "Reset every setting";
+    var D = JSON.parse(JSON.stringify({
+      width: 400, height: 500, radius: 22, arch: false, background: "#030404", transparent: false, fit: "cover", imageScale: 1, offsetX: 0, offsetY: 0, invert: false, blackPoint: 0.04, gamma: 1,
+      count: 9000, edge: 0.75, cell: 3, gridAngle: 60, dash: 0.2, wind: 155, shed: 0.22, speed: 1, flutter: 0.02, fps: 20, push: 0.035, play: "hover",
+      colors: ["#4f7a12", "#27c552", "#7ff0c4", "#f2fff9"], shading: 0.8, light: 45 }));
+    b.addEventListener("click", function () { for (var k3 in D) S[k3] = Array.isArray(D[k3]) ? D[k3].slice() : D[k3]; refresh.forEach(function (f) { f(); }); apply(); });
+    gR.appendChild(b);
+  })();
+
+  /* ---------- code output ---------- */
+  var tab = "html", embed = $("embed"), code = $("code"), hint = $("hint");
+  function settingsObject() { var out = {}; ENGINE_KEYS.forEach(function (k4) { out[k4] = S[k4]; }); return out; }
+  function imageRef() {
+    if (embed.checked) { try { return image.toDataURL("image/png"); } catch (e) { return "/images/your-image.png"; } }
+    return "/images/your-image.png";
+  }
+  function writeCode() {
+    var eng = createDotField.toString();
+    var set = settingsObject(), bg = S.transparent ? "transparent" : S.background, text, note;
+    var css = "display:block;width:100%;max-width:" + S.width + "px;aspect-ratio:" + S.width + "/" + S.height + ";background:" + bg + ";border-radius:" + radiusCss();
+    if (tab === "html") {
+      var withImg = { image: imageRef() }; for (var k5 in set) withImg[k5] = set[k5];
+      text = '<canvas id="dot-field" aria-hidden="true" style="' + css + '"></canvas>\n<script>\n(function () {\n' + eng +
+        '\n  createDotField(document.getElementById("dot-field"), ' + JSON.stringify(withImg, null, 2).replace(/\n/g, "\n  ") + ');\n})();\n<\/script>';
+      note = embed.checked ? "Self-contained: paste it anywhere." : "Paste it into a page, then point image at your own file on the same site.";
+    } else if (tab === "react") {
+      text = '// @ts-nocheck\n"use client";\n\nimport { useEffect, useRef } from "react";\n\nconst SETTINGS = ' + JSON.stringify(set, null, 2) + ';\n\n' + eng +
+        '\n\n/** Usage: <DotField src="/images/your-image.png" /> */\nexport function DotField({ src, className, style }) {\n  const ref = useRef(null);\n  useEffect(() => {\n    const field = createDotField(ref.current, { ...SETTINGS, image: src });\n    return () => { if (field) field.destroy(); };\n  }, [src]);\n  return (\n    <canvas\n      ref={ref}\n      aria-hidden="true"\n      className={className}\n      style={{ display: "block", width: "100%", maxWidth: ' + S.width + ', aspectRatio: "' + S.width + ' / ' + S.height + '", background: "' + bg + '", borderRadius: "' + radiusCss() + '", ...style }}\n    />\n  );\n}\n';
+      note = "Save as DotField.tsx. It takes the image as a src prop, so one component serves every section.";
+    } else {
+      var all = { width: S.width, height: S.height, radius: S.radius, arch: S.arch, background: bg }; for (var k6 in set) all[k6] = set[k6];
+      text = JSON.stringify(all, null, 2);
+      note = "Just the numbers, for keeping a preset or handing to a developer.";
+    }
+    code.value = text;
+    var kb = (text.length / 1024);
+    hint.textContent = note + " " + (kb >= 100 ? Math.round(kb) : kb.toFixed(1)) + " KB before compression." + (imageIsSample && tab !== "json" ? " The preview is using the sample artwork." : "");
+    embed.parentNode.hidden = tab !== "html";
+  }
+  Array.prototype.forEach.call($("tabs").children, function (b) {
+    b.addEventListener("click", function () {
+      tab = b.getAttribute("data-tab");
+      Array.prototype.forEach.call($("tabs").children, function (c) { c.setAttribute("aria-selected", c === b ? "true" : "false"); });
+      writeCode();
+    });
+  });
+  embed.addEventListener("change", writeCode);
+  writeCode();
+
+  function flash(btn, msg) { var old = btn.getAttribute("data-label") || btn.textContent; btn.setAttribute("data-label", old); btn.textContent = msg; setTimeout(function () { btn.textContent = old; }, 1800); }
+  $("copy").addEventListener("click", function () {
+    var btn = $("copy");
+    function fallback() { code.focus(); code.select(); flash(btn, "Selected — press Ctrl/Cmd+C"); }
+    try { navigator.clipboard.writeText(code.value).then(function () { flash(btn, "Copied"); }, fallback); } catch (e) { fallback(); }
+  });
+
+  /* Downloads appear only where the host allows them. */
+  if (window.claude && typeof window.claude.use === "function") {
+    window.claude.use("downloads").then(function (dl) {
+      if (!dl) return;
+      var save = $("save"), still = $("still");
+      save.hidden = false; if (field) still.hidden = false;
+      function fail(btn, err) { flash(btn, err && err.code === "declined" ? "Cancelled" : "Could not save here — use Copy"); }
+      save.addEventListener("click", function () {
+        var name = tab === "html" ? "dot-field.html" : tab === "react" ? "DotField.tsx.txt" : "dot-field-settings.json";
+        dl.save({ filename: name, data: code.value }).then(function () { flash(save, "Saved"); }, function (err) { fail(save, err); });
+      });
+      still.addEventListener("click", function () {
+        field.render();
+        var out = document.createElement("canvas"); out.width = canvas.width; out.height = canvas.height;
+        var x = out.getContext("2d");
+        if (!S.transparent) { x.fillStyle = S.background; x.fillRect(0, 0, out.width, out.height); }
+        x.drawImage(canvas, 0, 0);
+        out.toBlob(function (blob) {
+          if (!blob) { fail(still); return; }
+          dl.save({ filename: "dot-field-" + S.width + "x" + S.height + ".png", data: blob }).then(function () { flash(still, "Saved"); }, function (err) { fail(still, err); });
+        }, "image/png");
+      });
+    }, function () {});
+  }
+})();
+</script>
+</body>
+</html>
