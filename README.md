@@ -33,6 +33,34 @@ Give Dot Field an image, or a word, and it redraws it as thousands of small squa
 - 🎨 **Your colours.** A four-stop ramp from shadow to highlight, with a directional light across the image.
 - 💤 **Free when idle.** The render loop stops whenever nothing is moving or the canvas is off screen.
 
+## 🎞️ Examples
+
+Same engine, four different motions. **[See them running live →](https://chanikul.github.io/dot-field/examples.html)**
+
+<table>
+<tr>
+<td align="center"><img src="docs/examples/tree.gif" alt="A tree drawn in amber dots with leaves blowing off sideways" width="200"><br><b>Tree</b><br><sub>Leaves torn off by a gust</sub></td>
+<td align="center"><img src="docs/examples/owl.gif" alt="A barn owl drawn in ivory dots, almost still" width="200"><br><b>Owl</b><br><sub>Almost still, feathers falling</sub></td>
+<td align="center"><img src="docs/examples/microchip.gif" alt="A microchip drawn in blue dots on a square grid" width="200"><br><b>Microchip</b><br><sub>Square grid, hard ticks</sub></td>
+<td align="center"><img src="docs/examples/jellyfish.gif" alt="A jellyfish drawn in violet and cyan dots, swaying" width="200"><br><b>Jellyfish</b><br><sub>Everything sways and trails</sub></td>
+</tr>
+</table>
+
+The settings that set them apart:
+
+| | Tree | Owl | Microchip | Jellyfish |
+|---|---|---|---|---|
+| `wind` (direction) | 10° (sideways) | 262° (down) | 0° (along the traces) | 276° (down) |
+| `shed` (dots that leave) | 0.2 | 0.07 | 0.14 | 0.28 |
+| `speed` | 0.45 | 0.22 | 1.3 | 0.16 |
+| `flutter` (sway) | 0.01 | 0.012 | 0 | 0.07 |
+| `fps` | 16 (stepped) | 60 (smooth) | 10 (ticking) | 60 (smooth) |
+| `gridAngle` | 60° | 45° | 0° | 90° |
+
+The full settings for each are on the [examples page](https://chanikul.github.io/dot-field/examples.html) under "Settings", and in [`examples.html`](examples.html).
+
+---
+
 ## 🎛️ The Studio
 
 `index.html` is a single-page studio for tuning a look. Set a canvas size, load an image, move the dials, then copy ready-to-paste code. There is nothing to install: open the file in a browser, or use the [live version](https://chanikul.github.io/dot-field/).
@@ -201,6 +229,8 @@ Every option is optional. The Studio's **Settings only** tab writes this object 
 | `src/dot-field.ts` | The same engine in TypeScript |
 | `src/DotField.tsx` | React component for an image |
 | `src/DotFieldWordmark.tsx` | React component for a word |
+| `examples.html` | Four live examples, each with its own settings |
+| `docs/examples/` | The example images and recordings |
 
 ## 🤝 Contributing
 

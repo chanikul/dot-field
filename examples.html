@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dot Field examples</title>
+<meta name="description" content="Four Dot Field examples, each with its own motion: a tree in the wind, an owl, a microchip and a jellyfish.">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#0a0b0c;color:#f9f9f9;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+  main{max-width:1280px;margin:0 auto;padding:56px 24px 80px}
+  h1{font-size:clamp(32px,5vw,56px);line-height:1.05;letter-spacing:-.02em;margin:0 0 12px;font-weight:600}
+  p.lead{max-width:60ch;color:#a9adab;margin:0 0 40px}
+  a{color:#8fe3bf}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px}
+  figure{margin:0;border:1px solid #1e2021;border-radius:20px;overflow:hidden;background:#050606}
+  .stage{position:relative;aspect-ratio:4/5}
+  .stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  figcaption{padding:16px 18px 18px;border-top:1px solid #1e2021}
+  figcaption b{display:block;font-size:18px;font-weight:600}
+  figcaption span{color:#a9adab;font-size:14px}
+  details{margin-top:10px}
+  summary{cursor:pointer;color:#8fe3bf;font-size:14px}
+  pre{margin:10px 0 0;padding:12px;background:#0f1112;border-radius:10px;font-size:12px;line-height:1.5;overflow:auto;color:#d7dad8}
+</style>
+</head>
+<body>
+<main>
+  <h1>Four subjects, four motions</h1>
+  <p class="lead">Same engine, different settings. Each one runs live below: move your cursor over it and the dots lean away. Open the settings under any example and paste them into the <a href="./">Studio</a> or your own code.</p>
+  <div class="grid" id="grid"></div>
+</main>
+<script type="module">
+import { createDotField } from "./dist/dot-field.js";
+
+const EXAMPLES = [
+  { name: "Tree", note: "Leaves torn off sideways by a gust. Stepped, like a flip-book.",
+    image: "docs/examples/tree.webp",
+    options: { imageScale: 0.86, offsetX: -0.05, count: 16000, areaRef: 288000, cell: 2.5, blackPoint: 0.1, edge: 0.5, gridAngle: 60, dash: 0.35,
+      wind: 10, shed: 0.2, speed: 0.45, flutter: 0.01, fps: 16, shading: 0.6, light: 60,
+      colors: ["#7a2a08", "#d96a16", "#f6bd45", "#fff5d6"] } },
+  { name: "Owl", note: "Almost still. A slow breath and a few feathers falling.",
+    image: "docs/examples/owl.webp",
+    options: { count: 12000, areaRef: 288000, cell: 2.5, blackPoint: 0.12, edge: 0.75, gridAngle: 45, dash: 0,
+      wind: 262, shed: 0.07, speed: 0.22, flutter: 0.012, fps: 60, shading: 0.5, light: 90,
+      colors: ["#4d3b2a", "#a98558", "#ecdcbd", "#ffffff"] } },
+  { name: "Microchip", note: "Square grid, no sway. Signals leave along the traces in hard ticks.",
+    image: "docs/examples/chip.webp",
+    options: { count: 11000, areaRef: 288000, cell: 3, blackPoint: 0.1, edge: 0.6, gridAngle: 0, dash: 0,
+      wind: 0, shed: 0.14, speed: 1.3, flutter: 0, fps: 10, shading: 0.6, light: 20,
+      colors: ["#0a3a8c", "#1c86ff", "#6fe0ff", "#f2fbff"] } },
+  { name: "Jellyfish", note: "Everything sways. Fine glowing dots trail down off the tentacles.",
+    image: "docs/examples/jellyfish.webp",
+    options: { imageScale: 0.92, offsetY: -0.04, count: 17000, areaRef: 288000, cell: 2.5, blackPoint: 0.04, gamma: 0.7, edge: 0.5, gridAngle: 90, dash: 0.15,
+      wind: 276, shed: 0.28, speed: 0.16, flutter: 0.07, fps: 60, shading: 0.6, light: 100,
+      colors: ["#6a3bff", "#e04cf0", "#63e0ff", "#f3ffff"] } },
+];
+
+const only = new URLSearchParams(location.search).get("only");
+const grid = document.getElementById("grid");
+for (const ex of EXAMPLES) {
+  if (only && ex.name.toLowerCase() !== only) continue;
+  if (only) grid.style.maxWidth = "480px";
+  const fig = document.createElement("figure");
+  const code = "createDotField(canvas, " + JSON.stringify({ image: ex.image.split("/").pop(), play: "always", ...ex.options }, null, 2) + ");";
+  fig.innerHTML = `<div class="stage"><canvas aria-label="${ex.name} drawn in drifting dots" role="img"></canvas></div>
+    <figcaption><b>${ex.name}</b><span>${ex.note}</span><details><summary>Settings</summary><pre></pre></details></figcaption>`;
+  fig.querySelector("pre").textContent = code;
+  grid.appendChild(fig);
+  createDotField(fig.querySelector("canvas"), { image: ex.image, play: "always", ...ex.options });
+}
+</script>
+</body>
+</html>
